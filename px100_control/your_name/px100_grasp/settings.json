@@ -1,0 +1,33 @@
+{
+  "vision": {
+    "dictionary": "DICT_4X4_50",
+    "marker_id": 0,
+    "camera_frame": "camera_color_optical_frame",
+    "color_topic": "/camera/camera/color/image_raw",
+    "depth_topic": "/camera/camera/aligned_depth_to_color/image_raw",
+    "info_topic": "/camera/camera/color/camera_info",
+    "depth_unit_m": 0.001,
+    "stable_frames": 5,
+    "timeout_s": 12.0
+  },
+  "calibration_file": "../px100_pick/camera_to_base.json",
+  "grasp": {
+    "block_depth_mm": 40,
+    "toward_tag_mm": 12,
+    "height_offset_mm": 10,
+    "trim_base_mm": [0, 0, 0],
+    "tcp_forward_mm": 0,
+    "approach_mm": 45,
+    "withdraw_mm": 24,
+    "lift_mm": 12,
+    "pitch_deg": [-2, -6, -12]
+  },
+  "arm": {
+    "robot_name": "px100",
+    "home_joints_deg": [0, 0, 0, 0],
+    "move_time_s": 3.0,
+    "accel_time_s": 0.7,
+    "gripper_pressure": 0.25,
+    "home_hold_s": 2.0
+  }
+}

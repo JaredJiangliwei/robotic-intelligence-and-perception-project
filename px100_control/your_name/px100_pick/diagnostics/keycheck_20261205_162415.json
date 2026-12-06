@@ -1,0 +1,89 @@
+[
+  {
+    "cam": [
+      0.04648316180469802,
+      0.019530679506816397,
+      0.214
+    ],
+    "camera_frame": "camera_color_optical_frame",
+    "base_frame": "px100/base_link",
+    "topic": "/block_target/camera",
+    "samples": 8,
+    "max_deviation_mm": 0.39399997375970336,
+    "first_stamp_ns": 1796459065875612549,
+    "last_stamp_ns": 1796459066108948730,
+    "base": [
+      0.1780871158534604,
+      -0.007380140251759587,
+      0.2802751071361201
+    ],
+    "T": [
+      [
+        0.9967628962487673,
+        0.04140564097707674,
+        0.06891517653642443,
+        0.1780871158534604
+      ],
+      [
+        -0.04130703075745866,
+        0.9991424187248169,
+        -0.002855926246411279,
+        -0.007380140251759587
+      ],
+      [
+        -0.06897432762826676,
+        0.0,
+        0.9976184351385197,
+        0.2802751071361201
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "q_rad": [
+      -0.04141748127291231,
+      -0.07669903939428206,
+      -1.1075341288534328,
+      1.2532623037025687
+    ],
+    "joint_names": [
+      "waist",
+      "shoulder",
+      "elbow",
+      "wrist_angle"
+    ],
+    "joint_samples": 8,
+    "joint_max_deviation_deg": 0.0,
+    "tcp_max_deviation_mm": 0.0,
+    "joint_first_stamp_ns": 1796459088223436851,
+    "joint_last_stamp_ns": 1796459088587505366,
+    "joint_capture_mode": "stable_before_confirm",
+    "joint_preconfirm_cutoff_ns": 1796459088589514771,
+    "method": "px100_measured_ee",
+    "ee_frame": "px100/ee_gripper_link",
+    "joint_topic": "/px100/joint_states",
+    "tcp_offset_applied": true,
+    "tcp_offset_m": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "cam_before": [
+      0.04648316180469802,
+      0.019530679506816397,
+      0.214
+    ],
+    "cam_after": [
+      0.04657044041793547,
+      0.019418241066657807,
+      0.214
+    ],
+    "recheck_delta_mm": 0.14233748330622234,
+    "recheck_first_stamp_ns": 1796459096200671875,
+    "recheck_last_stamp_ns": 1796459096534150879,
+    "recheck_max_deviation_mm": 0.28981075205592427
+  }
+]

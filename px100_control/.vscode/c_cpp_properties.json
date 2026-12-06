@@ -1,0 +1,31 @@
+{
+  "configurations": [
+    {
+      "browse": {
+        "databaseFilename": "${default}",
+        "limitSymbolsToIncludedHeaders": false
+      },
+      "includePath": [
+        "/home/tony/ros2_ws/install/tutorial_interfaces/include/**",
+        "/home/tony/ros2_ws/install/realsense2_camera/include/**",
+        "/home/tony/ros2_ws/install/realsense2_camera_msgs/include/**",
+        "/home/tony/ros2_ws/install/pan_tilt_msgs/include/**",
+        "/home/tony/ros2_ws/install/interbotix_xs_rviz/include/**",
+        "/home/tony/ros2_ws/install/interbotix_xs_ros_control/include/**",
+        "/home/tony/ros2_ws/install/interbotix_xs_msgs/include/**",
+        "/home/tony/ros2_ws/install/interbotix_xs_driver/include/**",
+        "/home/tony/ros2_ws/install/interbotix_perception_msgs/include/**",
+        "/home/tony/ros2_ws/install/interbotix_moveit_interface_msgs/include/**",
+        "/home/tony/ros2_ws/install/dynamixel_workbench_toolbox/include/**",
+        "/opt/ros/humble/include/**",
+        "/usr/include/**"
+      ],
+      "name": "ROS",
+      "intelliSenseMode": "gcc-x64",
+      "compilerPath": "/usr/bin/gcc",
+      "cStandard": "gnu11",
+      "cppStandard": "c++14"
+    }
+  ],
+  "version": 4
+}

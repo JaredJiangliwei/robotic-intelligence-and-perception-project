@@ -1,0 +1,83 @@
+PX100 抓取侧面贴有 ArUco 码的方块
+
+适用现场
+  主控 ROS 2 Humble，ROS_DOMAIN_ID=23，Intel RealSense D435i，PX100。
+  方块为 40 × 40 × 40 mm，码贴在一个竖直侧面的中央。默认识别 DICT_4X4_50、ID 0。
+  相机固定。若固定在桌面，标定和抓取期间须保持底盘相对于桌面静止。
+  以下命令在主控的交互式终端运行。每个终端先进入 ~/your_name/px100_pick。
+  每行含 <...> 的参数都要换成实测值。定位点和 TF 使用米，抓取命令的长度参数使用毫米。
+
+1. 确认彩色与对齐深度
+
+  在第一个终端运行相机。如果相机已在发布对应话题，可直接使用现有相机。
+
+    ros2 launch realsense2_camera rs_launch.py align_depth.enable:=true enable_sync:=true
+
+  在第二个终端运行定位节点。
+
+    python3 block_target.py
+
+  在第三个终端查看一次定位结果。
+
+    ros2 topic echo /block_target/camera --once
+
+  本机实测 frame_id 为 camera_color_optical_frame。此处 point 是标签表面中心。
+  在光学坐标系中，X 向画面右侧、Y 向下、Z 沿镜头向前。相机和方块保持静止时观察波动，
+  再平移方块一段尺量距离，核对输出方向、距离和单位。只在确认彩色和深度均有效后使用结果。
+  如果一直等不到点，检查节点日志中的具体原因和 ros2 topic list。
+  如使用了另一个标记，例如 5×5 字典的 7 号，按已知的印刷字典和实际 ID 设置：
+
+    python3 block_target.py --ros-args -p dictionary:=DICT_5X5_50 -p marker_id:=7
+
+2. 得到相机到机械臂的外参
+
+  如果已有通过尺量验证的相机到 px100/base_link 的 TF，可直接运行第 3 步。
+  进入 ~/your_name/px100_pick，运行末端对码标定。
+
+    python3 calibrate_ee.py
+
+  全程保持相机和底盘固定。方块每次摆放后保持静止，夹爪松开后仍要托住机械臂。
+  程序从真实编码器求出末端在基座下的位置。使用出厂模型的 ee_gripper_link 原点
+  对准时，工具偏移为 0 0 0。如果用固定的探针尖端接触，按提示输入该尖端相对
+  ee_gripper_link 的实测偏移，单位毫米。每次都使用同一个对准点。
+
+  每组位置按三次回车。
+    1）方块放稳，码面向相机，夹爪退出画面。回车采集码面的中心。
+    2）手动将末端中心对到刚才的码面中心；保持手臂静止，回车读取四轴编码器。
+    3）撤开夹爪，再次露出码面，回车复查方块的位置。收到保存提示再换位置。
+
+  前 6 个位置用来拟合，另外选 2 个新位置独立验证。沿前后和左右分散摆放。
+  关节如果正保持力矩，请先托住手臂并按窗口里的提示操作，切勿硬掰。
+  这批训练、验证数据分别保存在 ee_pairs.json、ee_check.json，中断后可续采。
+
+  查看拟合、留一验证、独立验证的 RMS 和最大误差（mm），结合指尖余量判断是否可用。
+  停掉第二个终端的定位节点，加载实测外参，只运行一个定位节点实例。
+
+    python3 block_target.py --ros-args -p calibration_file:="$PWD/camera_to_base.json"
+    ros2 topic echo /block_target/marker_pose_base --once
+
+  两行分别在两个终端执行。再选一个新位置，用末端对准复核视觉给出的基座坐标。
+  如果相机、基座相对位置发生变化，需要重新验证外参。
+
+3. 核对方块中心，分步试抓
+
+  若所有方块都平放在同一桌面，可用采点记录中接触点的 Z 中位数减 20 mm 估算桌面 Z。
+  预览前检查各点给出的桌面高度是否一致，平放方块并保持标签完整可见。
+  位姿默认使用 /block_target/marker_pose_base。在顶视抓取中，代码把标签位置
+  沿侧面朝内方向移动 20 mm 得到夹持中心。预览不会连接机械臂控制接口。
+
+    python3 pick_block.py --table-z-mm <桌面Z>
+
+  用尺核对预览中心和悬停点。PX100 的夹爪不能绕腕独立旋转；摆好方块，使一对平行面
+  与夹指相对，两指有足够开合空间。抓取时底盘、相机和物块均保持静止。
+  使用实机前，运行现场已有的 PX100 驱动，确认命名空间、关节状态与急停方式。
+  确认指尖到 ee_gripper_link 的几何关系。tcp-forward-mm 是从该坐标系原点沿工具 +X
+  到实际夹持中心的距离；tip-below-mm 是竖直向下抓取时指尖最低点比夹持中心低的距离。
+  两者按实物测量。检查夹爪到悬停点的整段运动空间，避开桌沿、相机支架和底盘。
+  先运行 hover，现场确认指尖停在方块正上方，再运行 pick。
+
+    python3 pick_block.py --mode hover --table-z-mm <桌面Z> --tcp-forward-mm <工具偏移> --tip-below-mm <指尖下伸量>
+    python3 pick_block.py --mode pick --table-z-mm <桌面Z> --tcp-forward-mm <工具偏移> --tip-below-mm <指尖下伸量>
+
+  夹紧和抬升后，现场观察方块是否跟随夹爪离开桌面。命令结束并不能证明物块被夹住。
+  用 python3 pick_block.py --help 查看可配的尺寸、悬停高度、夹爪开度等参数。
