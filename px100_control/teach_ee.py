@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""驱动已启动时运行：关节与夹爪卸力，打印 EE 状态，Ctrl+C 后恢复力矩。"""
+import math
+import os
+import time
+
+import modern_robotics as mr
+import numpy as np
+import rclpy
+from rclpy.signals import SignalHandlerOptions
+from sensor_msgs.msg import JointState
+from interbotix_xs_msgs.srv import RegisterValues, TorqueEnable
+from interbotix_xs_modules.xs_robot import mr_descriptions
+
+
+JOINTS = ["waist", "shoulder", "elbow", "wrist_angle"]
+PRINT_INTERVAL = 0.2  # 每隔多少秒打印一次
+
+
+def call(node, client, request):
+    if not client.wait_for_service(timeout_sec=2):
+        raise RuntimeError("机械臂驱动服务不可用")
+    future = client.call_async(request)
+    rclpy.spin_until_future_complete(node, future, timeout_sec=3)
+    if not future.done():
+        raise RuntimeError("机械臂驱动服务响应超时")
+    return future.result()
+
+
+def read_register(node, reader, register):
+    result = call(node, reader, RegisterValues.Request(
+        cmd_type="group", name="arm", reg=register))
+    if len(result.values) != 4:
+        raise RuntimeError("未读到完整的电机寄存器 " + register)
+    return list(result.values)
+
+
+def read_gripper(node, reader, register):
+    result = call(node, reader, RegisterValues.Request(
+        cmd_type="single", name="gripper", reg=register))
+    if len(result.values) != 1:
+        raise RuntimeError("未读到夹爪寄存器 " + register)
+    return result.values[0]
+
+
+def restore_gripper(node, reader, writer, torque):
+    if read_gripper(node, reader, "Operating_Mode") != 16:
+        raise RuntimeError("夹爪已离开 PWM 模式，无法自动恢复力矩")
+    call(node, writer, RegisterValues.Request(
+        cmd_type="single", name="gripper", reg="Goal_PWM", value=0))
+    if read_gripper(node, reader, "Goal_PWM") != 0:
+        raise RuntimeError("夹爪输出未归零，无法自动恢复力矩")
+    call(node, torque, TorqueEnable.Request(cmd_type="single", name="gripper", enable=True))
+    if read_gripper(node, reader, "Torque_Enable") != 1:
+        raise RuntimeError("夹爪未能恢复力矩，请检查电机故障")
+    print("夹爪已恢复力矩，PWM 输出为 0。", flush=True)
+
+
+def restore_torque(node, reader, writer, torque):
+    print("\n请停止摆动并托住手臂，正在同步当前角度……", flush=True)
+    positions = read_register(node, reader, "Present_Position")
+    lower = read_register(node, reader, "Min_Position_Limit")
+    upper = read_register(node, reader, "Max_Position_Limit")
+    for i in range(4):
+        if not lower[i] <= positions[i] <= upper[i]:
+            raise RuntimeError(JOINTS[i] + " 当前角度超出电机位置限位，请托住手臂")
+        call(node, writer, RegisterValues.Request(
+            cmd_type="single", name=JOINTS[i], reg="Goal_Position", value=positions[i]))
+    goals = read_register(node, reader, "Goal_Position")
+    actual = read_register(node, reader, "Present_Position")
+    if goals != positions or max(abs(a-b) for a, b in zip(actual, positions)) > 5:
+        raise RuntimeError("同步时手臂仍在移动或目标未写入，请托住手臂")
+    call(node, torque, TorqueEnable.Request(cmd_type="group", name="arm", enable=True))
+    if read_register(node, reader, "Torque_Enable") != [1, 1, 1, 1]:
+        raise RuntimeError("部分关节未能恢复力矩，请托住手臂并检查电机故障")
+    print("四个关节已恢复力矩，保持退出时的姿态。", flush=True)
+
+
+def main():
+    os.environ.setdefault("ROS_DOMAIN_ID", "23")
+    # 保留 Ctrl+C 给 Python 处理，确保退出时 ROS 服务仍可使用。
+    rclpy.init(args=[], signal_handler_options=SignalHandlerOptions.NO)
+    node = rclpy.create_node("teach_ee")
+    reader = node.create_client(RegisterValues, "/px100/get_motor_registers")
+    writer = node.create_client(RegisterValues, "/px100/set_motor_registers")
+    torque = node.create_client(TorqueEnable, "/px100/torque_enable")
+    angles = []
+    last_message = [0.0]
+    restore_needed = False
+    restore_gripper_needed = False
+
+    def receive(msg):
+        values = dict(zip(msg.name, msg.position))
+        if all(name in values for name in JOINTS):
+            q = [values[name] for name in JOINTS]
+            if all(math.isfinite(value) for value in q):
+                angles[:] = q
+                last_message[0] = time.monotonic()
+
+    node.create_subscription(JointState, "/px100/joint_states", receive, 10)
+    try:
+        deadline = time.monotonic() + 5
+        while not angles and time.monotonic() < deadline:
+            rclpy.spin_once(node, timeout_sec=0.1)
+        if not angles:
+            raise RuntimeError("没有关节反馈，请先启动 PX100 驱动")
+        if read_register(node, reader, "Hardware_Error_Status") != [0, 0, 0, 0]:
+            raise RuntimeError("电机有硬件告警，请先处理故障")
+        if read_register(node, reader, "Operating_Mode") != [3, 3, 3, 3]:
+            raise RuntimeError("四个关节需要使用标准 position 模式")
+        if read_gripper(node, reader, "Operating_Mode") != 16:
+            raise RuntimeError("夹爪需要使用标准 PWM 模式")
+
+        print("即将关闭四个关节和夹爪的力矩，请托住手臂。2 秒后卸力。", flush=True)
+        time.sleep(2)
+        restore_needed = True
+        call(node, torque, TorqueEnable.Request(cmd_type="group", name="arm", enable=False))
+        if read_register(node, reader, "Torque_Enable") != [0, 0, 0, 0]:
+            raise RuntimeError("部分关节卸力失败")
+        restore_gripper_needed = True
+        call(node, torque, TorqueEnable.Request(cmd_type="single", name="gripper", enable=False))
+        call(node, writer, RegisterValues.Request(
+            cmd_type="single", name="gripper", reg="Goal_PWM", value=0))
+        if read_gripper(node, reader, "Torque_Enable") != 0:
+            raise RuntimeError("夹爪卸力失败")
+        print("四个关节和夹爪均已卸力，可以手动摆动。按 Ctrl+C 恢复力矩。", flush=True)
+        print("XYZ 为 px100/base_link 下的 EE 坐标，单位 mm；姿态角单位为度。", flush=True)
+        next_print = 0.0
+        while True:
+            rclpy.spin_once(node, timeout_sec=0.05)
+            now = time.monotonic()
+            if now - last_message[0] > 2:
+                raise RuntimeError("关节反馈中断")
+            if now < next_print:
+                continue
+            next_print = now + PRINT_INTERVAL
+            pose = mr.FKinSpace(mr_descriptions.px100.M,
+                               mr_descriptions.px100.Slist, np.array(angles))
+            x, y, z = pose[:3, 3] * 1000
+            rotation = pose[:3, :3]
+            # R = Rz(yaw) Ry(pitch) Rx(roll)，欧拉角在 pitch=±90° 附近不唯一。
+            horizontal = math.hypot(rotation[0, 0], rotation[1, 0])
+            pitch = math.atan2(-rotation[2, 0], horizontal)
+            if horizontal > 1e-6:
+                roll = math.atan2(rotation[2, 1], rotation[2, 2])
+                yaw = math.atan2(rotation[1, 0], rotation[0, 0])
+            else:
+                roll = 0.0
+                yaw = math.atan2(-rotation[0, 1], rotation[1, 1])
+            print(f"XYZ(mm) [{x:7.1f}, {y:7.1f}, {z:7.1f}]  "
+                  f"roll={math.degrees(roll):7.1f}°  "
+                  f"pitch={math.degrees(pitch):7.1f}°  yaw={math.degrees(yaw):7.1f}°  "
+                  f"关节(rad) {np.round(angles, 4)}", flush=True)
+    except KeyboardInterrupt:
+        print("\n结束读取。", flush=True)
+    finally:
+        try:
+            try:
+                if restore_needed:
+                    restore_torque(node, reader, writer, torque)
+            finally:
+                if restore_gripper_needed:
+                    restore_gripper(node, reader, writer, torque)
+        finally:
+            node.destroy_node()
+            rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        print("程序停止：", error, flush=True)
+        raise SystemExit(1)
