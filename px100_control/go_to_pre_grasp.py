@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
+"""早期示教姿态往返示例，按斜下、斜上、正前 PRE、原路回 HOME 执行。
+
+四组关节角均为 rad，抓取步骤仍是 TODO，夹爪操作已注释，末尾文字不能证明闭爪发生。
+初始化仍创建官方 PWM 夹爪模块，当前位置模式会冲突；当前示教路线在 simple_pick.py 中使用。
+"""
 
 from interbotix_xs_modules.xs_robot.arm import InterbotixManipulatorXS
 import time
 
 def main():
 
+    """直接运行早期示教姿态往返，实际驱动机械臂，夹爪语句为注释。"""
     bot = InterbotixManipulatorXS(
         "px100",
         "arm",

@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Fit p_base = rotation @ p_optical + translation, using paired points in metres.
+"""用同一点的相机/基座对应坐标拟合刚体变换 p_base = R @ p_camera + t，单位 m，保存标定和误差。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+Fit p_base = rotation @ p_optical + translation, using paired points in metres.
 
 Each pair must describe the same physical point at rest. A probe touching the
 tag centre needs its measured EE-to-tip offset in the EE frame. calib_manual.py
@@ -20,6 +26,7 @@ import numpy as np
 
 
 def array(value, shape, label):
+    """将输入转换为指定形状的有限浮点数组。"""
     data = np.asarray(value, dtype=float)
     if data.shape != shape or not np.isfinite(data).all():
         raise ValueError("{} must have shape {} and finite values".format(label, shape))
@@ -27,6 +34,7 @@ def array(value, shape, label):
 
 
 def load_pairs(path, offset, base_frame=None, camera_frame=None):
+    """读取标定对应点并统一字段格式，要求同一物理点的静止观测。"""
     with path.open(encoding="utf-8-sig") as stream:
         records = json.load(stream)
     if not isinstance(records, list) or not records:
@@ -63,6 +71,7 @@ def load_pairs(path, offset, base_frame=None, camera_frame=None):
 
 
 def fit(camera, base, min_spread_mm):
+    """通过刚体配准拟合相机到基座的旋转矩阵和平移向量，输入输出长度为 m。"""
     centered_camera = camera - camera.mean(axis=0)
     centered_base = base - base.mean(axis=0)
     for points in (centered_camera, centered_base):
@@ -80,11 +89,13 @@ def fit(camera, base, min_spread_mm):
 
 
 def metrics(errors_m):
+    """计算点对变换后的残差统计。"""
     mm = 1000 * np.asarray(errors_m)
     return {"rms_mm": float(np.sqrt(np.mean(mm ** 2))), "max_mm": float(np.max(mm))}
 
 
 def calibrate(camera, base, holdout, spread):
+    """拟合并按代码中的误差与几何条件验证标定结果。"""
     if len(camera) < 4:
         raise ValueError("at least 4 spatially distributed pairs are needed for leave-one-out fitting")
     rot, trans = fit(camera, base, spread)
@@ -116,6 +127,7 @@ def calibrate(camera, base, holdout, spread):
 def quaternion_xyzw(r):
     # The largest eigenvector of this symmetric matrix is the unit quaternion;
     # this form also covers 180-degree rotations without a small-angle division.
+    """将旋转矩阵转换为 ROS xyzw 四元数。"""
     xx, xy, xz, yx, yy, yz, zx, zy, zz = r.ravel()
     matrix = [[xx-yy-zz, xy+yx, xz+zx, zy-yz],
               [xy+yx, yy-xx-zz, yz+zy, xz-zx],
@@ -126,6 +138,7 @@ def quaternion_xyzw(r):
 
 
 def save_result(path, result):
+    """保存外参、点对误差及标定元数据。"""
     with tempfile.NamedTemporaryFile("w", dir=str(path.parent), delete=False, encoding="utf-8") as tmp:
         temp_path = tmp.name
         try:
@@ -143,6 +156,7 @@ def save_result(path, result):
 
 
 def main():
+    """解析文件和误差参数后执行离线拟合。"""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("pairs", type=Path, help="training JSON from calib_collect.py or calib_manual.py")
     parser.add_argument("--base-frame", required=True, help="exact base frame ID")

@@ -1,3 +1,8 @@
+"""早期手动末端对点采集，卸力后记录相机 PnP 点与 EE 点到 calib_pairs.json。导入就会建立连接并进入采集流程。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+"""
 import json
 import numpy as np
 import cv2

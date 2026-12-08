@@ -1,4 +1,11 @@
-"""Camera-to-base transform and radial side grasp for a stock four-axis PX100."""
+"""早期 PX100 四轴几何、外参转换、侧抓路径、正逆运动学和关节路线检查。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+Camera-to-base transform and radial side grasp for a stock four-axis PX100.
+"""
 from dataclasses import dataclass
 import json
 import math
@@ -10,6 +17,7 @@ UP = np.array([0., 0., 1.])
 
 
 def vector(value, length):
+    """转换并校验指定长度的有限数值向量。"""
     a = np.asarray(value, dtype=float)
     if a.shape != (length,) or not np.isfinite(a).all():
         raise ValueError(f"需要 {length} 个有限数值，收到 {value}")
@@ -17,6 +25,7 @@ def vector(value, length):
 
 
 def unit(value):
+    """归一化有限非零三维向量，非法输入时抛错。"""
     v = vector(value, 3)
     length = np.linalg.norm(v)
     if length < 1e-8:
@@ -25,6 +34,7 @@ def unit(value):
 
 
 def to_base(observation, path, base_frame, motion=False):
+    """根据外参将相机位置及表面法线转换到基座坐标，长度使用毫米。"""
     data = json.loads(path.read_text(encoding="utf-8-sig"))
     if data["parent_frame"] != base_frame or data["child_frame"] != observation["frame"]:
         raise ValueError("外参的 parent_frame / child_frame 与机械臂、相机帧不一致")
@@ -47,6 +57,7 @@ def to_base(observation, path, base_frame, motion=False):
 
 @dataclass
 class Waypoint:
+    """保存一个路径点的名称、夹持中心、EE 毫米坐标和 pitch 度数。"""
     name: str
     tcp_mm: np.ndarray
     ee_mm: np.ndarray
@@ -54,6 +65,7 @@ class Waypoint:
 
 
 def make_waypoints(tag, normal, cfg):
+    """由观测和抓取配置生成接近、夹取和退出路径点，考虑工具偏置。"""
     depth, toward, height, tool, approach, withdraw, lift = vector(
         [cfg[k] for k in ("block_depth_mm", "toward_tag_mm", "height_offset_mm",
                           "tcp_forward_mm", "approach_mm", "withdraw_mm", "lift_mm")], 7)
@@ -81,6 +93,7 @@ ALPHA = math.atan2(100, 35)
 
 
 def forward(q):
+    """四个关节角（rad）的 PX100 正运动学，返回 EE 基座坐标（mm）。"""
     waist, shoulder, elbow, wrist = vector(q, 4)
     angles = np.array([ALPHA - shoulder, -shoulder - elbow, -shoulder - elbow - wrist])
     lengths = np.array([UPPER, FOREARM, TOOL])
@@ -91,6 +104,7 @@ def forward(q):
 
 def forward_segment(start, end):
     # Check pivot centers along joint interpolation; no obstacle geometry here.
+    """采样检查两组关节角之间是否保持代码规定的前伸条件。"""
     count = max(2, math.ceil(np.max(np.abs(end - start)) / math.radians(2)) + 1)
     waist, shoulder, elbow, wrist = np.linspace(start, end, count).T
     r_elbow = UPPER * np.cos(ALPHA - shoulder)
@@ -101,6 +115,7 @@ def forward_segment(start, end):
 
 
 def inverse(goal, seed, limits=LIMITS):
+    """为一个 Waypoint 求限位内的四关节角（rad），无合格前伸解时抛 ValueError。"""
     x, y, z = goal.ee_mm
     pitch = math.radians(goal.pitch_deg)
     reach = math.hypot(x, y) - TOOL * math.cos(pitch)
@@ -123,6 +138,7 @@ def inverse(goal, seed, limits=LIMITS):
 
 
 def joint_plan(goals, home_deg, seed, limits=LIMITS, return_home=True):
+    """组织关节路径并检查示教点、限位和前伸条件。"""
     home = np.radians(vector(home_deg, 4))
     if np.any((home < limits[:, 0]) | (home > limits[:, 1])):
         raise ValueError("Home 超出关节限位，请检查 home_joints_deg")

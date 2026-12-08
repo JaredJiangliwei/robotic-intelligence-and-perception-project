@@ -1,4 +1,11 @@
-"""Observe a stationary ArUco in aligned RealSense RGB-D frames. No motor interface."""
+"""接收同步 RGB-D 观测并等待静止码，封装 Reader 和 camera 上下文管理器。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+Observe a stationary ArUco in aligned RealSense RGB-D frames. No motor interface.
+"""
 from collections import deque
 from contextlib import contextmanager
 import math
@@ -9,10 +16,12 @@ from coordinates import unit
 
 
 def stamp_ns(header):
+    """将 ROS 时间戳转换成纳秒整数。"""
     return header.stamp.sec * 10**9 + header.stamp.nanosec
 
 
 def observe_images(color, depth, info, bridge, cfg):
+    """由同步 RGB-D 和内参计算一次码位置，按需附带表面法线。"""
     frame = cfg["camera_frame"]
     if any(m.header.frame_id != frame for m in (color, depth, info)):
         raise ValueError("彩色、配准深度及 CameraInfo 的光学帧应与配置相同")
@@ -39,6 +48,7 @@ def observe_images(color, depth, info, bridge, cfg):
 
 
 def agrees(a, b):
+    """检查当前与参考观测的位置、法线是否在允许差异内。"""
     if np.linalg.norm(np.subtract(a["position_m"], b["position_m"])) > .003:
         return False
     normals = a["normal_camera"], b["normal_camera"]
@@ -46,6 +56,7 @@ def agrees(a, b):
 
 
 class Reader:
+    """维护同步订阅和稳定样本缓存的相机观测对象。"""
     def __init__(self, node, cfg):
         from cv_bridge import CvBridge
         import message_filters
@@ -107,6 +118,7 @@ class Reader:
 
 @contextmanager
 def camera(cfg):
+    """创建独立 ROS context 与 Reader，yield 给调用方，退出时清理执行器和节点。"""
     import rclpy
     from rclpy.context import Context
     from rclpy.executors import SingleThreadedExecutor

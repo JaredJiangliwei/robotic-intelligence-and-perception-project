@@ -1,4 +1,11 @@
-"""PX100 hardware adapter and the one-shot grasp sequence."""
+"""早期机械臂适配层，封装反馈新鲜度、关节到位、夹爪张闭和连接清理，夹爪采用 PWM。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+PX100 hardware adapter and the one-shot grasp sequence.
+"""
 from contextlib import contextmanager, nullcontext
 import time
 import numpy as np
@@ -6,6 +13,7 @@ from coordinates import JOINTS, LIMITS, forward, joint_plan, vector
 
 
 def snapshot(bot, *, startup_wait_s=0.0):
+    """读取新鲜的四关节角和左夹指位置；缺少、过期或无效反馈会抛错。"""
     node = bot.core if hasattr(bot.core, "get_clock") else bot.core.get_node()
     deadline = time.monotonic() + startup_wait_s
     while True:
@@ -28,6 +36,7 @@ def snapshot(bot, *, startup_wait_s=0.0):
 
 
 class Arm:
+    """旧 PWM 夹爪机械臂适配器，维护限位、反馈检查及运动配置。"""
     def __init__(self, bot, cfg):
         self.bot, self.cfg = bot, cfg
         info = bot.arm.group_info
@@ -133,6 +142,7 @@ class Arm:
 
 @contextmanager
 def connect(cfg):
+    """创建旧版含 PWM 夹爪的控制连接，作为上下文管理器使用并在退出时清理。"""
     from interbotix_xs_modules.xs_robot.arm import InterbotixManipulatorXS
     bot = InterbotixManipulatorXS(robot_model="px100", robot_name=cfg["robot_name"],
                                  moving_time=cfg["move_time_s"], accel_time=cfg["accel_time_s"],
@@ -156,6 +166,7 @@ def connect(cfg):
 
 
 def execute(arm, goals, mode, recheck):
+    """按旧规划执行接近、夹取和返回，依赖 Arm 的反馈检查。"""
     path = arm.plan(goals, approach_only=(mode == "approach"))
     recheck()
     if mode == "approach":

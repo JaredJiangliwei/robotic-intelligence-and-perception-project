@@ -1,4 +1,11 @@
-"""One RGB-D observation, one side pinch at the measured face, then Home."""
+"""早期一次 RGB-D 侧面夹取并回 HOME，使用 px100_grasp 的反馈检查与 PWM 夹爪适配层。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+One RGB-D observation, one side pinch at the measured face, then Home.
+"""
 import argparse
 import json
 import time

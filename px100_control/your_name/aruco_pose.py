@@ -1,3 +1,8 @@
+"""单目 PnP 检测 0 号码的旋转向量和平移向量，依赖写死的码边长和相机内参。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+"""
 import numpy as np
 import cv2
 import rclpy

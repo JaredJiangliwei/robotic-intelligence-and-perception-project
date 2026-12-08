@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""输入实测的基座坐标，采集固定相机标定点。"""
+"""人工输入基座坐标，配合相机观测采集点对，追加保存到标定文件。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+输入实测的基座坐标，采集固定相机标定点。
+"""
 
 import argparse
 from collections import deque

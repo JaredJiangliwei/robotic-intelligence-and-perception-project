@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Publish the observed ArUco surface center, in optical-frame and arm-base meters."""
+"""发布码表面中心的相机与机械臂基座坐标，基座转换使用标定文件或 TF，单位 m。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+Publish the observed ArUco surface center, in optical-frame and arm-base meters.
+"""
 
 import json
 import math

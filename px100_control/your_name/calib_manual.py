@@ -1,3 +1,8 @@
+"""早期交互式末端对点采集，记录 cam/base/T 并保存 calib_pairs.json。导入即创建控制对象和执行交互，包含力矩切换。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+"""
 import json
 import numpy as np
 import cv2

@@ -1,4 +1,11 @@
-"""Print the detected marker center in px100/base_link, in millimetres."""
+"""观察 ArUco 码中心后使用本文件写死的 R/T 转换并打印基座毫米坐标。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+Print the detected marker center in px100/base_link, in millimetres.
+"""
 import json
 from pathlib import Path
 import sys

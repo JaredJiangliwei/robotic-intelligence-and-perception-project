@@ -1,4 +1,11 @@
-"""Offline checks for locate_marker. Run with: python work/check_aruco_depth.py"""
+"""locate_marker 的离线回归测试，使用合成图像与深度，执行不连接机械臂。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+Offline checks for locate_marker. Run with: python work/check_aruco_depth.py
+"""
 
 import unittest
 

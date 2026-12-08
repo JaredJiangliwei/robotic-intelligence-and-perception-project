@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
+"""早期固定 XYZ 运动和 PWM 闭爪示例，执行会驱动实物。
+
+位置为接口所需的 m，姿态为 rad。目标写死在 main() 中，执行成功后调用 grasp()。
+使用官方 PWM 夹爪初始化与闭合方法，未适配当前位置模式；当前抓取入口为 simple_pick.py。
+"""
 
 from interbotix_xs_modules.xs_robot.arm import InterbotixManipulatorXS
 
 
 def main():
 
+    """使用写死的 XYZ/roll/pitch 求解并执行，随后调用旧 PWM grasp 闭爪。"""
     bot = InterbotixManipulatorXS(
         "px100",
         "arm",

@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Preview or perform one top-down PX100 grasp of a stationary, side-tagged block."""
+"""早期侧贴码方块顶抓规划与执行入口，包含标定、反馈、悬停路径检查，使用旧夹爪控制。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+Preview or perform one top-down PX100 grasp of a stationary, side-tagged block.
+"""
 
 import argparse
 from collections import deque

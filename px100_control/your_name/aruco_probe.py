@@ -1,3 +1,8 @@
+"""对一帧彩色图尝试多种 ArUco 字典，输出编号并保存 aruco_probe.png。导入模块就会创建节点和等待图像。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+"""
 import rclpy, cv2
 from rclpy.node import Node
 from sensor_msgs.msg import Image

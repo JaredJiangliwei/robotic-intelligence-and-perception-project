@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""驱动已启动时运行：关节与夹爪卸力，打印 EE 状态，Ctrl+C 后恢复力矩。"""
+"""早期 PWM 夹爪示教工具，卸力后手动摆动并打印末端状态。
+
+进入时要求四个关节为 position、夹爪为 PWM，随后给四个关节和夹爪卸力。
+Ctrl+C 退出时同步四关节目标后恢复力矩，并把夹爪 Goal_PWM 归零后恢复其力矩。
+当前 position 夹爪流程与这里的 PWM 前置检查不兼容，直接运行会在卸力前报告模式不匹配。
+运行涉及力矩切换，手臂需要支撑；驱动退出、断电或强制杀进程时不能保证恢复。
+该版本保留供理解早期示教流程，当前只读状态使用 monitor_px100.py。
+"""
 import math
 import os
 import time
@@ -18,6 +25,7 @@ PRINT_INTERVAL = 0.2  # 每隔多少秒打印一次
 
 
 def call(node, client, request):
+    """等待指定 ROS 服务并调用，请求超时或服务异常会抛出。"""
     if not client.wait_for_service(timeout_sec=2):
         raise RuntimeError("机械臂驱动服务不可用")
     future = client.call_async(request)
@@ -28,6 +36,7 @@ def call(node, client, request):
 
 
 def read_register(node, reader, register):
+    """读取 arm 组四个电机的同名寄存器，返回四个原始整数值。"""
     result = call(node, reader, RegisterValues.Request(
         cmd_type="group", name="arm", reg=register))
     if len(result.values) != 4:
@@ -36,6 +45,7 @@ def read_register(node, reader, register):
 
 
 def read_gripper(node, reader, register):
+    """读取 gripper 的单个寄存器，返回原始整数值。"""
     result = call(node, reader, RegisterValues.Request(
         cmd_type="single", name="gripper", reg=register))
     if len(result.values) != 1:
@@ -44,6 +54,7 @@ def read_gripper(node, reader, register):
 
 
 def restore_gripper(node, reader, writer, torque):
+    """早期 PWM 恢复流程，确认 PWM 模式、清零 Goal_PWM、恢复夹爪力矩并核对。"""
     if read_gripper(node, reader, "Operating_Mode") != 16:
         raise RuntimeError("夹爪已离开 PWM 模式，无法自动恢复力矩")
     call(node, writer, RegisterValues.Request(
@@ -57,6 +68,7 @@ def restore_gripper(node, reader, writer, torque):
 
 
 def restore_torque(node, reader, writer, torque):
+    """将四关节 Goal_Position 同步到当前编码器位置，核对未继续摆动后恢复力矩。"""
     print("\n请停止摆动并托住手臂，正在同步当前角度……", flush=True)
     positions = read_register(node, reader, "Present_Position")
     lower = read_register(node, reader, "Min_Position_Limit")
@@ -77,6 +89,7 @@ def restore_torque(node, reader, writer, torque):
 
 
 def main():
+    """要求 arm position、gripper PWM；卸力后显示 FK，Ctrl+C 后尝试恢复，需托住手臂。"""
     os.environ.setdefault("ROS_DOMAIN_ID", "23")
     # 保留 Ctrl+C 给 Python 处理，确保退出时 ROS 服务仍可使用。
     rclpy.init(args=[], signal_handler_options=SignalHandlerOptions.NO)
@@ -90,6 +103,7 @@ def main():
     restore_gripper_needed = False
 
     def receive(msg):
+        """提取四关节有限位置值并记录接收时间，供正运动学计算使用。"""
         values = dict(zip(msg.name, msg.position))
         if all(name in values for name in JOINTS):
             q = [values[name] for name in JOINTS]

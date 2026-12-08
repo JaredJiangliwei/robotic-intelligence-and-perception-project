@@ -18,11 +18,11 @@
 
 ## 当前仓库进度
 
-PX100 抓取的当前主要入口为 [px100_control/simple_pick.py](px100_control/simple_pick.py)，已在现场出现成功抓取。该版本接收已启动相机驱动的图像与对齐深度，转换目标坐标，先转底座对准物块再接近抓取，并沿示教路线返回 HOME。运行方法和常调参数见 [PX100 使用说明](px100_control/README.md)。
+PX100 当前主要入口为 [simple_pick.py](px100_control/simple_pick.py) 与 [simple_release.py](px100_control/simple_release.py)。抓取已在现场成功，放置支持指定毫米 X/Y、张爪并回 HOME。夹爪统一使用 position 目标，张开 1.36 rad、闭合 0.7 rad。函数调用、参数、模式兼容说明与全部 Python 文件索引见 [PX100 使用说明](px100_control/README.md)。
 
 仓库目前包含 ROS 2 视觉识别节点和相机启动脚本。节点用 YOLO11n 识别停车标志，用 OpenCV 在整幅图像上按 HSV 颜色和区域面积识别红灯、绿灯。识别到状态变化时，节点在终端打印事件、追加写入 `yolo_detect/traffic_events.log`，并通过 `/traffic_guard/state` 发布 `std_msgs/msg/String` 消息。
 
-课程演示还需接入底盘控制，用识别状态触发停车和恢复通行，并集成自主导航和抓取放置。当前交通灯使用 HSV 分类，YOLO 加分项还缺少交通灯的 YOLO 检测。系统分析的实测结果待补充。
+课程演示还需接入底盘控制，用识别状态触发停车和恢复通行，并将自主导航与现有 PX100 抓取、放置入口集成。当前交通灯使用 HSV 分类，YOLO 加分项还缺少交通灯的 YOLO 检测。系统分析的实测结果待补充。
 
 | 路径 | 用途 |
 | --- | --- |

@@ -1,3 +1,8 @@
+"""早期单目 ArUco PnP 和相机到基座坐标转换示例。
+
+使用写死的码尺寸 L、内参 K、零畸变和旧 R/t，输出坐标为 m，不依赖深度图。
+分辨率或相机安装改变时需重新校对这些参数。当前 RGB-D 抓取以 simple_pick.py 为准。
+"""
 import numpy as np
 import cv2
 import rclpy
@@ -27,7 +32,9 @@ R = np.array([[0, 0, 1],
 t = np.array([-0.031484098747, 0.036369904321, 0.265804081733+0.07])  # 相机坐标系到机械臂坐标系的平移向量，单位 m
 
 class ArucoPose(Node):
+    """彩色图单目 PnP 与旧外参转换的 ROS 节点。"""
     def __init__(self):
+        """使用写死的 K、L 配置检测器，并订阅彩色图。"""
         super().__init__('aruco_pose')
         self.bridge = CvBridge()
 
@@ -44,6 +51,7 @@ class ArucoPose(Node):
         self.create_subscription(Image, TOPIC, self.callback, 10)
 
     def callback(self, msg):
+        """检测目标码，PnP 求相机点，转换并打印基座点及重投影误差。"""
         img = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         corners, ids, _ = self.det.detectMarkers(gray)
@@ -69,11 +77,13 @@ class ArucoPose(Node):
                 throttle_duration_sec=0.2)
 
     def camera_to_base(self, p_camera):
+        """将形状为 3 或 3x1 的相机坐标（m）转换为基座三维坐标（m）。"""
         p_camera = np.asarray(p_camera).reshape(3)
         p_base = (R @ p_camera + t).reshape(3)
         return p_base
 
 def main():
+    """初始化并运行单目观测节点。"""
     rclpy.init()
     rclpy.spin(ArucoPose())
 

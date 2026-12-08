@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""PX100 fixed-camera side grasp. Run without arguments for a live, read-only preview."""
+"""早期模块化抓取入口，默认只读预览，按命令参数执行检测、路径预览和实际动作。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+PX100 fixed-camera side grasp. Run without arguments for a live, read-only preview.
+"""
 import argparse
 import json
 from pathlib import Path

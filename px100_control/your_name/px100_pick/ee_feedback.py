@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""PX100 encoder feedback for assisted calibration. Default operations are reads."""
+"""标定使用的编码器反馈工具，含串口所有权检查、总线读取和 ROS 反馈接口，部分操作涉及力矩。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+PX100 encoder feedback for assisted calibration. Default operations are reads.
+"""
 
 import argparse
 from contextlib import ExitStack

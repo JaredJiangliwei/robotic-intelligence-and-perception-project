@@ -1,4 +1,11 @@
-"""使用 camera_xyz 的深度观测和用户给出的外参，连续输出同一码中心的基座坐标。"""
+"""调用 camera_xyz 的观测，将相机坐标通过本文件 R/T_MM 转换为基座毫米坐标。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+使用 camera_xyz 的深度观测和用户给出的外参，连续输出同一码中心的基座坐标。
+"""
 import numpy as np
 import camera_xyz
 

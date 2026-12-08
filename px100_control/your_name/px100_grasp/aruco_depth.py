@@ -1,4 +1,11 @@
-"""Locate one ArUco marker in rectified color and registered axial depth images."""
+"""RGB-D 码中心和表面法线检测，可导入 locate_marker 或用命令行处理保存的图像。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+Locate one ArUco marker in rectified color and registered axial depth images.
+"""
 
 import argparse
 import json

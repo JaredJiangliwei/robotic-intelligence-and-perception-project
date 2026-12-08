@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""只订阅 /px100/joint_states，每 0.1 秒打印一次，不发送控制指令。"""
+"""只读打印关节与夹爪信息，并通过官方 PX100 模型计算 EE XYZ 和姿态。
+
+订阅 /px100/joint_states，每 0.1 秒显示一次；不创建机械臂控制对象。
+XYZ 属于 px100/base_link，单位 mm；显示 roll/pitch/yaw 为度，关节角为 rad。
+姿态约定为 Rz(yaw) Ry(pitch) Rx(roll)，pitch 接近正负 90 度时欧拉角表示不唯一。
+夹爪开口由左右夹指位置差估算，effort 保留驱动原始数值。反馈过期时显示提示。
+"""
 import math
 import os
 import time
@@ -16,12 +22,14 @@ JOINTS = ["waist", "shoulder", "elbow", "wrist_angle"]
 
 
 def number(value):
+    """将可用数值格式化为四位小数，缺失或非有限值显示为未知。"""
     if value is None or not math.isfinite(value):
         return "未知"
     return f"{value:.4f}"
 
 
 def describe(msg):
+    """由一条 JointState 生成 EE、四关节及夹爪状态文字，使用官方 FK 模型，反馈不足时返回提示。"""
     positions = dict(zip(msg.name, msg.position))
     velocities = dict(zip(msg.name, msg.velocity))
     efforts = dict(zip(msg.name, msg.effort))
@@ -63,6 +71,7 @@ def describe(msg):
 
 
 def main():
+    """建立只读订阅与 0.1 秒打印定时器，Ctrl+C 后清理 ROS 节点。"""
     os.environ.setdefault("ROS_DOMAIN_ID", "23")
     rclpy.init(args=[])
     node = rclpy.create_node("monitor_px100")
@@ -70,10 +79,12 @@ def main():
     received_at = [0.0]
 
     def receive(msg):
+        """记录最新关节消息与本机接收时间，不发送控制指令。"""
         latest[:] = [msg]
         received_at[0] = time.monotonic()
 
     def show():
+        """打印最近消息；缺少数据或超过 0.5 秒未更新时输出等待提示。"""
         if not latest:
             print("等待 /px100/joint_states，请确认机械臂驱动已开启……", flush=True)
             return

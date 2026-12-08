@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""通过 PX100 末端手动对点标定固定相机，采集后可预览 4 cm 侧贴码方块的抓取坐标。"""
+"""交互式 EE 对点标定总入口，读取采集参数、记录对应点、拟合并可预览。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+通过 PX100 末端手动对点标定固定相机，采集后可预览 4 cm 侧贴码方块的抓取坐标。
+"""
 
 import argparse
 from contextlib import ExitStack

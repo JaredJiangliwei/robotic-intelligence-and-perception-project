@@ -1,4 +1,11 @@
-"""Open the fingers and move the PX100 EE to the stationary side marker once."""
+"""早期张爪并让 EE 接近静止码中心的单次运动入口，使用旧适配层。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+Open the fingers and move the PX100 EE to the stationary side marker once.
+"""
 import json
 import os
 from pathlib import Path

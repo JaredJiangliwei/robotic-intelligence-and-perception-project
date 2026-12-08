@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Follow the taught PX100 route to a stationary side marker, pinch, and return."""
+"""早期按示教路线抓取、搜索 pitch 的控制入口，依赖 px100_grasp 模块，包含 PWM 夹爪逻辑。
+
+早期调试或标定资料。当前抓取与放置入口为根目录 simple_pick.py、simple_release.py。
+相对导入、参数和单位以本文件为准，运动/力矩代码包含旧接口，使用前核对夹爪模式。
+
+原模块说明
+Follow the taught PX100 route to a stationary side marker, pinch, and return.
+"""
 import json
 import math
 import os

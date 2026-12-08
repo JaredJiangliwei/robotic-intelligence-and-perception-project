@@ -1,0 +1,66 @@
+{
+  "date": "2026-12-08",
+  "status": "user_confirmed_successful_grasp",
+  "robot_ip": "192.168.1.102",
+  "workspace": "/home/tony/jlwbb_ws/src/px100_control/px100_control",
+  "entry_point": "simple_pick.py",
+  "gripper_mode": "position",
+  "parameters": {
+    "T_MM": [
+      -46.5,
+      35.0,
+      327.3
+    ],
+    "OFFSET_MM": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "SPEED_DEG_S": 16.0,
+    "HOME": [
+      -0.0445,
+      -0.2991,
+      0.7409,
+      1.0661
+    ],
+    "TILT_DOWN": [
+      1.1014,
+      -0.1549,
+      0.905,
+      0.5246
+    ],
+    "TILT_PRE": [
+      1.1106,
+      -0.27,
+      -1.379,
+      0.1166
+    ],
+    "PRE": [
+      0.0,
+      -0.1979,
+      -1.3775,
+      0.1212
+    ],
+    "OPEN_ANGLE": 1.36,
+    "CLOSE_ANGLE": 0.7
+  },
+  "sha256": {
+    "simple_pick.py": "04fd75f5ea50cd5f1d230253bc2e2cc3b06d340167614eadeaca38871b3b8dc5",
+    "gripper_angles.py": "711e81e6a8102205b915937f55593eb2d818f1c96e6c382d7bb85728aab5d61d"
+  },
+  "sequence": [
+    "TILT_DOWN",
+    "TILT_PRE",
+    "PRE",
+    "rotate_base_to_target",
+    "open_gripper",
+    "grasp_position",
+    "close_gripper",
+    "aimed_PRE",
+    "center_PRE",
+    "TILT_PRE",
+    "TILT_DOWN",
+    "HOME"
+  ],
+  "basis": "User confirmed this version completes physical block grasping. Future features should start from this baseline."
+}
