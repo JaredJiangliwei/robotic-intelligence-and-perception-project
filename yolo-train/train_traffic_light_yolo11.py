@@ -5,13 +5,23 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from ultralytics import YOLO
+from ultralytics.models.yolo.detect import DetectionTrainer
 from ultralytics.utils.metrics import box_iou
+from ultralytics.utils.torch_utils import strip_optimizer
 
 
-def prepare_data(dataset, root):
+class TrainOnly(DetectionTrainer):
+    def validate(self):
+        return {}, None
+
+    def final_eval(self):
+        strip_optimizer(self.last)
+
+
+def prepare_data(dataset, root, all_train=False):
     splits = {"video_01": "train", "video_02": "val", "video_03": "test"}
     counts = {}
-    for split in splits.values():
+    for split in (("train",) if all_train else splits.values()):
         for kind in ("images", "labels"):
             (root / kind / split).mkdir(parents=True)
         counts[split] = {"images": 0, "positive": 0, "negative": 0}
@@ -22,9 +32,14 @@ def prepare_data(dataset, root):
             image = Path(entry)
             if image.parent.as_posix() != "images" or image.suffix.lower() != ".jpg":
                 continue
-            split = splits[image.name[:8]]
             label = image.with_suffix(".txt").name
             annotation = archive.read(f"labels/{label}")
+            if image.name.startswith("lab_neg_") and annotation.strip():
+                raise ValueError(f"Expected an empty label for {image.name}")
+            if all_train or image.name.startswith("lab_neg_"):
+                split = "train"
+            else:
+                split = splits[image.name[:8]]
             (root / "images" / split / image.name).write_bytes(archive.read(entry))
             (root / "labels" / split / label).write_bytes(annotation)
             counts[split]["images"] += 1
@@ -34,9 +49,11 @@ def prepare_data(dataset, root):
         if not count["positive"]:
             raise ValueError(f"No labeled traffic lights in {split}")
     config = root / "data.yaml"
+    # Ultralytics requires a val path when constructing the trainer. TrainOnly skips evaluation.
+    evaluation_paths = "val: images/train\n" if all_train else "val: images/val\ntest: images/test\n"
     config.write_text(
-        f"path: {json.dumps(root.as_posix())}\n"
-        "train: images/train\nval: images/val\ntest: images/test\nnames: [traffic_light]\n",
+        f"path: {json.dumps(root.as_posix())}\ntrain: images/train\n"
+        f"{evaluation_paths}names: [traffic_light]\n",
         encoding="utf-8",
     )
     return config, counts
@@ -75,6 +92,7 @@ def main():
     parser.add_argument("--device", default="0")
     parser.add_argument("--epochs", type=int, default=60)
     parser.add_argument("--confidence", type=float, default=0.5, help="Confidence threshold for prediction and frame scoring")
+    parser.add_argument("--all-train", action="store_true", help="Use every image for training and skip evaluation")
     args = parser.parse_args()
     if not 0 <= args.confidence <= 1:
         parser.error("--confidence must be between 0 and 1")
@@ -82,13 +100,19 @@ def main():
     run = args.run_dir.resolve()
     out = args.output_dir.resolve()
     data_root = run / "dataset"
-    data, counts = prepare_data(args.dataset, data_root)
+    data, counts = prepare_data(args.dataset, data_root, args.all_train)
     out.mkdir(parents=True, exist_ok=True)
     base = YOLO(args.weights)
-    base.train(data=str(data), epochs=args.epochs, imgsz=640, batch=8, device=args.device,
+    base.train(trainer=TrainOnly if args.all_train else None, val=not args.all_train,
+               data=str(data), epochs=args.epochs, imgsz=640, batch=8, device=args.device,
                workers=0, seed=42, amp=False, project=str(run), name="train", plots=False)
     weights = out / "yolo11n_traffic_light.pt"
-    shutil.copyfile(base.trainer.best, weights)
+    shutil.copyfile(base.trainer.last if args.all_train else base.trainer.best, weights)
+    if args.all_train:
+        summary = {"splits": counts, "epochs": args.epochs, "confidence": args.confidence}
+        (out / "traffic_light_training.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(summary, indent=2))
+        return
     trained = YOLO(weights)
     result = trained.val(data=str(data), split="test", imgsz=640, device=args.device,
                          workers=0, batch=8, project=str(run), name="test", plots=False)
