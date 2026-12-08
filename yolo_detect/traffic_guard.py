@@ -22,6 +22,7 @@
 """
 
 import argparse
+import sys
 import time
 from pathlib import Path
 
@@ -33,7 +34,6 @@ from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Image
 from std_msgs.msg import String
-from ultralytics import YOLO
 
 HERE = Path(__file__).resolve().parent
 MODEL_PATH = HERE / "yolo11n.pt"
@@ -90,6 +90,16 @@ def _ts():
 
 class SignWatcher(Node):
     def __init__(self, args):
+        try:
+            from ultralytics import YOLO
+        except ModuleNotFoundError as exc:
+            if exc.name != "ultralytics":
+                raise
+            raise SystemExit(
+                f"{sys.executable} 无法导入 ultralytics。请用 ./run_guard.sh 启动，"
+                "并确认当前 Python 环境可访问已安装的 ultralytics。"
+            ) from None
+
         super().__init__("traffic_guard")
         self.args = args
         self.bridge = CvBridge()
