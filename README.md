@@ -20,7 +20,7 @@
 
 PX100 当前主要入口为 [simple_pick.py](px100_control/simple_pick.py) 与 [simple_release.py](px100_control/simple_release.py)。抓取已在现场成功，放置支持指定毫米 X/Y、张爪并回 HOME。夹爪统一使用 position 目标，张开 1.36 rad、闭合 0.7 rad。函数调用、参数、模式兼容说明与全部 Python 文件索引见 [PX100 使用说明](px100_control/README.md)。
 
-仓库目前包含 ROS 2 视觉识别节点和相机启动脚本。节点用 YOLO11n 识别停车标志，用 OpenCV 在整幅图像上按 HSV 颜色和区域面积识别红灯、绿灯。识别到状态变化时，节点在终端打印事件、追加写入 `yolo_detect/traffic_events.log`，并通过 `/traffic_guard/state` 发布 `std_msgs/msg/String` 消息。
+仓库目前包含 ROS 2 视觉识别节点和相机启动脚本。节点用 YOLO11n 识别停车标志，用 88 张图微调的 YOLO11n 定位交通灯，并在灯框内用 OpenCV 和 HSV 判定红绿灯。识别到状态变化时，节点在终端打印事件、追加写入 `yolo_detect/traffic_events.log`，并通过 `/traffic_guard/state` 发布 `std_msgs/msg/String` 消息。
 
 课程演示还需接入底盘控制，用识别状态触发停车和恢复通行，并将自主导航与现有 PX100 抓取、放置入口集成。系统分析的实测结果待补充。
 
@@ -28,6 +28,7 @@ PX100 当前主要入口为 [simple_pick.py](px100_control/simple_pick.py) 与 [
 | --- | --- |
 | [`yolo_detect/traffic_guard.py`](yolo_detect/traffic_guard.py) | ROS 2 识别节点、事件发布与状态逻辑自测 |
 | [`yolo_detect/yolo11n.pt`](yolo_detect/yolo11n.pt) | 停车标志检测使用的模型权重 |
+| [`yolo_detect/yolo11n_traffic_light.pt`](yolo_detect/yolo11n_traffic_light.pt) | 交通灯检测使用的 88 张图微调权重 |
 | [`yolo_detect/run_camera.sh`](yolo_detect/run_camera.sh) | 启停 RealSense D435i 彩色图像流 |
 | [`yolo_detect/run_guard.sh`](yolo_detect/run_guard.sh) | 配置 ROS 2 环境并启动识别节点 |
 
@@ -73,4 +74,4 @@ ros2 topic hz /camera/camera/color/image_raw
 ros2 topic echo /traffic_guard/state
 ```
 
-用 `Ctrl+C` 退出识别，再用 `./run_camera.sh stop` 停止由脚本启动的相机。省略 `GUARD_CPUS=all` 时，启动脚本默认将识别进程绑定到 CPU 6、7。可通过 `--process-fps 3` 限制每秒处理的帧数，用 `--verbose` 查看逐帧摘要，或用 `--frames 300` 在处理 300 帧后退出。
+启动识别并收到第一帧后，节点会自动将带检测框的 MP4 保存到 `yolo_detect/recordings/`。用 `--no-record` 关闭录像，或用 `--record 文件名.mp4` 设置输出路径。用 `Ctrl+C` 结束录像和识别，再用 `./run_camera.sh stop` 停止由脚本启动的相机。省略 `GUARD_CPUS=all` 时，启动脚本默认将识别进程绑定到 CPU 6、7。可通过 `--process-fps 3` 限制每秒处理的帧数，用 `--verbose` 查看定期识别摘要，或用 `--frames 300` 在处理 300 帧后退出。

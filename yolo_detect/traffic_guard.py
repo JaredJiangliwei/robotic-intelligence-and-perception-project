@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""stop sign / 红绿灯 识别节点 —— 只识别、只打印，不控制运动。
+"""stop sign / 红绿灯识别与录像节点。
 
-每一帧从相机取图：YOLO 只负责找 stop sign（COCO 类 11）；
-红绿灯不再经过 YOLO，而是直接在整幅画面里按 HSV 判红/绿（取像素占比 + 最小面积）。
+每一帧从相机取图：COCO 权重检测 stop sign（类 11），微调权重定位交通灯。
+只在交通灯检测框内用 HSV 判断灯色。
 结果通过下面 5 个回调输出：
 
     on_stop_sign(conf, box)   看到 stop sign
@@ -15,15 +15,17 @@
 
 用法：
     source ~/.bashrc                  # 需要 ROS_DOMAIN_ID=23
-    python3 traffic_guard.py          # 一直跑，Ctrl+C 停
-    python3 traffic_guard.py --verbose   # 每帧打印一次检测摘要
+    python3 traffic_guard.py          # 自动录像到 recordings/，Ctrl+C 停止并保存
+    python3 traffic_guard.py --verbose   # 定期打印检测摘要
     python3 traffic_guard.py --frames 300   # 跑够 300 帧自动退出
+    python3 traffic_guard.py --record detection.mp4 --frames 300
     python3 traffic_guard.py --selftest     # 颜色分类器 + 逻辑自测，不用相机
 """
 
 import argparse
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 import cv2
@@ -37,14 +39,16 @@ from std_msgs.msg import String
 
 HERE = Path(__file__).resolve().parent
 MODEL_PATH = HERE / "yolo11n.pt"
+LIGHT_MODEL_PATH = HERE / "yolo11n_traffic_light.pt"
+LIGHT_CONF = 0.50
 EVENT_LOG = HERE / "traffic_events.log"
 
 STOP_SIGN_ID = 11
 
-# 颜色判定阈值（HSV）。红绿灯直接在全画面里找，不再依赖 YOLO 灯框。
+# HSV 颜色判定阈值，用于 YOLO 检出的灯框。
 RED_RANGES = ((0, 10), (170, 180))
 GREEN_RANGE = (40, 90)
-MIN_RATIO = 0.0005        # 红/绿像素占整幅画面的比例低于此值不算“灯亮”（640x480 约 154 px）
+MIN_RATIO = 0.0005        # 红/绿像素占输入区域的比例低于此值不算“灯亮”
 MIN_AREA = 120            # 红/绿区域最小像素数，滤掉噪点
 DOMINANCE = 1.5           # 必须比另一种颜色多 1.5 倍
 KERNEL3 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
@@ -104,6 +108,7 @@ class SignWatcher(Node):
         self.args = args
         self.bridge = CvBridge()
         self.model = YOLO(str(MODEL_PATH))
+        self.light_model = YOLO(str(LIGHT_MODEL_PATH))
 
         self.phase = "go"            # go / red / sign，只用于去抖和打印
         self.sign_miss = 0
@@ -122,6 +127,11 @@ class SignWatcher(Node):
         self.count_sign = 0
         self.count_red = 0
         self.count_green = 0
+        self.video = None
+        self.record_start = None
+        self.recorded_frames = 0
+        self.previous_frame = None
+        self.recorded_detections = {"red": 0, "green": 0, "unknown": 0}
 
         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT,
                          history=HistoryPolicy.KEEP_LAST)
@@ -131,6 +141,7 @@ class SignWatcher(Node):
 
         print(f"[node  ] 相机话题 {args.image_topic}")
         print(f"[node  ] 权重 {MODEL_PATH.name}  imgsz={args.imgsz}  conf={args.conf}")
+        print(f"[node  ] 交通灯权重 {LIGHT_MODEL_PATH.name}  conf={LIGHT_CONF:.2f}")
         print("[node  ] 只识别并打印，不发布任何运动指令")
         print("[watch ] Ctrl+C 退出", flush=True)
 
@@ -164,9 +175,7 @@ class SignWatcher(Node):
                 sign_conf = conf
                 sign_box = tuple(int(v) for v in box.xyxy[0])
 
-        # 红绿灯：不经过 YOLO，直接全画面 HSV
-        light_color, r_ratio, g_ratio = classify_light(
-            frame, self.args.min_ratio, self.args.min_area)
+        light_color, r_ratio, g_ratio, light_box, light_conf = self.detect_light(frame)
         if light_color == "red":
             light_ratio = r_ratio
         elif light_color == "green":
@@ -175,11 +184,65 @@ class SignWatcher(Node):
             light_ratio = 0.0
 
         self.update(sign_conf, sign_box, light_color, light_ratio)
+        if self.args.record:
+            self.record_frame(frame, time.monotonic(), light_box, light_conf, light_color,
+                              sign_box, sign_conf)
 
         if self.args.verbose and self.frames % 15 == 0:
             print(f"    [see] {frame.shape[1]}x{frame.shape[0]} sign={sign_conf:.2f} "
                   f"light={light_color} r={r_ratio:.4f} g={g_ratio:.4f} phase={self.phase}",
                   flush=True)
+
+    def detect_light(self, frame):
+        result = self.light_model.predict(
+            frame, imgsz=self.args.imgsz, conf=LIGHT_CONF, max_det=1,
+            device="cpu", verbose=False)[0]
+        if not len(result.boxes):
+            return None, 0.0, 0.0, None, 0.0
+        x1, y1, x2, y2 = (int(value) for value in result.boxes.xyxy[0])
+        color, red, green = classify_light(
+            frame[y1:y2, x1:x2], self.args.min_ratio, self.args.min_area)
+        return color, red, green, (x1, y1, x2, y2), float(result.boxes.conf[0])
+
+    def record_frame(self, frame, now, light_box, light_conf, light_color, sign_box, sign_conf):
+        fps = 10
+        height, width = frame.shape[:2]
+        if self.video is None:
+            self.video = cv2.VideoWriter(
+                str(self.args.record), cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height))
+            if not self.video.isOpened():
+                raise OSError(f"无法创建录像 {self.args.record}")
+            self.record_start = now
+            print(f"[record] 开始录制 {self.args.record}", flush=True)
+
+        annotated = frame.copy()
+        cv2.rectangle(annotated, (0, 0), (width, 28), (20, 20, 20), cv2.FILLED)
+        status = light_color.upper() if light_color else ("UNKNOWN" if light_box else "NO DETECTION")
+        cv2.putText(annotated, f"RealSense | Fine-tuned YOLO11n | {status}",
+                    (8, 19), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (255, 255, 255), 1, cv2.LINE_AA)
+        if light_box:
+            self.recorded_detections[light_color or "unknown"] += 1
+            x1, y1, x2, y2 = light_box
+            color = {"red": (70, 70, 255), "green": (80, 235, 80)}.get(
+                light_color, (0, 225, 255))
+            cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 2)
+            cv2.putText(annotated, f"traffic_light {light_conf:.2f}", (x1, max(45, y1 - 7)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2, cv2.LINE_AA)
+        if sign_box and sign_conf >= self.args.sign_conf:
+            x1, y1, x2, y2 = sign_box
+            cv2.rectangle(annotated, (x1, y1), (x2, y2), (255, 175, 65), 2)
+            cv2.putText(annotated, f"stop sign {sign_conf:.2f}", (x1, max(45, y1 - 7)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 175, 65), 2, cv2.LINE_AA)
+
+        # 用上一帧填补推理间隔，保持录像按实际经过的时间播放。
+        slot = round((now - self.record_start) * fps)
+        while self.recorded_frames < slot:
+            self.video.write(self.previous_frame)
+            self.recorded_frames += 1
+        if self.recorded_frames == slot:
+            self.video.write(annotated)
+            self.recorded_frames += 1
+        self.previous_frame = annotated
 
     def update(self, sign_conf, sign_box, light_color, light_ratio):
         if light_color:
@@ -299,7 +362,7 @@ def test_classify():
     img = np.zeros((120, 120, 3), dtype=np.uint8)
     checks.append(("全黑", classify_light(img)[0], None))
 
-    # 红绿灯不再经过 YOLO，全画面里的小灯也要能判出来（640x480 里半径 12 的红点）
+    # 颜色分类器自测包含小面积目标（640x480 里半径 12 的红点）。
     img = np.zeros((480, 640, 3), dtype=np.uint8)
     cv2.circle(img, (320, 200), 12, (0, 0, 255), -1)
     checks.append(("远处小红灯", classify_light(img)[0], "red"))
@@ -385,7 +448,7 @@ def main():
     ap.add_argument("--conf", type=float, default=0.35, help="YOLO 基础置信度（只作用于 stop sign）")
     ap.add_argument("--sign-conf", type=float, default=0.4, help="判定 stop sign 的阈值")
     ap.add_argument("--min-ratio", type=float, default=MIN_RATIO,
-                    help="红/绿像素占整幅画面的最小比例，低于此值不算灯亮")
+                    help="红/绿像素占灯框的最小比例，低于此值不算灯亮")
     ap.add_argument("--min-area", type=int, default=MIN_AREA,
                     help="红/绿区域最小像素数，滤掉噪点")
     ap.add_argument("--process-fps", type=float, default=0.0,
@@ -394,17 +457,29 @@ def main():
     ap.add_argument("--confirm-color", type=int, default=4, help="连续几帧确认红/绿")
     ap.add_argument("--release-sign", type=int, default=3, help="牌子连续消失几帧算离开")
     ap.add_argument("--frames", type=int, default=0, help="跑够多少帧自动退出，0 表示一直跑")
+    recording = ap.add_mutually_exclusive_group()
+    recording.add_argument("--record", type=Path, help="指定录像的 MP4 路径")
+    recording.add_argument("--no-record", action="store_true", help="关闭录像，例如测量推理性能")
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--selftest", action="store_true", help="不接相机，测颜色分类和逻辑")
     args = ap.parse_args()
+    if args.record and (args.record.suffix.lower() != ".mp4" or args.record.exists()):
+        ap.error("--record 需要尚不存在的 .mp4 路径")
+
+    for model_path in (MODEL_PATH, LIGHT_MODEL_PATH):
+        if not model_path.is_file():
+            raise SystemExit(f"找不到权重 {model_path}")
 
     if args.selftest:
         ok_color = test_classify()
         ok_logic = test_logic()
         raise SystemExit(0 if (ok_color and ok_logic) else 1)
 
-    if not MODEL_PATH.exists():
-        raise SystemExit(f"找不到权重 {MODEL_PATH}")
+    if args.record is None and not args.no_record:
+        directory = HERE / "recordings"
+        directory.mkdir(exist_ok=True)
+        timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
+        args.record = directory / f"robot_detection_{timestamp}.mp4"
 
     rclpy.init()
     node = SignWatcher(args)
@@ -420,10 +495,13 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        if node.video is not None:
+            node.video.release()
+            print(f"[record] {node.recorded_frames} 视频帧，检测统计 {node.recorded_detections}")
         print(f"\n[exit ] 共处理 {node.frames} 帧，"
               f"牌子 {node.count_sign} 次 / 红灯 {node.count_red} 次 / 绿灯 {node.count_green} 次")
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()
 
 
 if __name__ == "__main__":
