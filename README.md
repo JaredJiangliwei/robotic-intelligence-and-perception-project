@@ -33,16 +33,16 @@ PX100 当前主要入口为 [simple_pick.py](px100_control/simple_pick.py) 与 [
 
 ## YOLO11n 交通灯微调进展
 
-最新模型从 YOLO11n 预训练权重开始微调 60 轮，检测单一类别 `traffic_light`，框住整个三色灯头。全部 75 张图片都用于训练，其中 54 张含灯具、21 张为使用空标签的无灯负样本。训练采用最后一轮权重，未划分验证集或测试集。
+最新模型从 YOLO11n 预训练权重开始微调 60 轮，输入尺寸为 640，检测单一类别 `traffic_light`。全部 88 张图片都用于训练，其中 66 张含灯具，22 张是使用空标签的无灯负样本。发布第 60 轮的权重。此次训练未划分独立验证集或测试集。
 
-在置信度阈值为 0.50 的完整测试视频中，回放未观察到误报，但有灯具仍在画面中却没有检测框的漏报。视频共 18.65 秒、559 帧。部分原始录像帧参与了训练，视频回放用于观察识别效果。接入 ROS 2 实时识别节点及 D435i 赛道验证仍待完成。当前运行节点使用全画面 HSV 判断红绿灯色，红色 STOP 牌可能触发红灯误报。
+仓库中的 [检测演示视频](yolo-train/traffic_light_detection_conf050.mp4) 来自 75 张图训练的上一版模型。
 
-[训练脚本](yolo-train/train_traffic_light_yolo11.py) · [全量训练权重](yolo-train/yolo11n_traffic_light_all_train.pt)
+[训练脚本](yolo-train/train_traffic_light_yolo11.py) · [88 张图 YOLO 数据集](yolo-train/traffic_light_yolo_export_88.zip) · [全量训练权重](yolo-train/yolo11n_traffic_light_all_train.pt)
 
-使用本地的 75 张图数据包在仓库根目录复现本轮训练。
+在仓库根目录运行以下命令复现训练。
 
 ```bash
-python yolo-train/train_traffic_light_yolo11.py /path/to/traffic_light_yolo_export_75.zip --weights yolo_detect/yolo11n.pt --all-train --epochs 60 --confidence 0.50
+python yolo-train/train_traffic_light_yolo11.py yolo-train/traffic_light_yolo_export_88.zip --weights yolo_detect/yolo11n.pt --all-train --epochs 60 --confidence 0.50
 ```
 
 ## 运行视觉识别
