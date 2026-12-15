@@ -20,7 +20,7 @@
 
 PX100 当前主要入口为 [simple_pick.py](px100_control/simple_pick.py) 与 [simple_release.py](px100_control/simple_release.py)。抓取已在现场成功，放置支持指定毫米 X/Y、张爪并回 HOME。夹爪统一使用 position 目标，张开 1.36 rad、闭合 0.7 rad。函数调用、参数、模式兼容说明与全部 Python 文件索引见 [PX100 使用说明](px100_control/README.md)。
 
-仓库目前包含 ROS 2 视觉识别节点和相机启动脚本。节点用 YOLO11n 识别停车标志，用 88 张图微调的 YOLO11n 定位交通灯，并在灯框内用 OpenCV 和 HSV 判定红绿灯。识别到状态变化时，节点在终端打印事件、追加写入 `yolo_detect/traffic_events.log`，并通过 `/traffic_guard/state` 发布 `std_msgs/msg/String` 消息。
+仓库目前包含 ROS 2 视觉识别节点和相机启动脚本。节点用 YOLO11n 识别停车标志，用 168 张图微调的 YOLO11n 定位交通灯，并在灯框内用 OpenCV 和 HSV 判定红绿灯。识别到状态变化时，节点在终端打印事件、追加写入 `yolo_detect/traffic_events.log`，并通过 `/traffic_guard/state` 发布 `std_msgs/msg/String` 消息。
 
 课程演示还需接入底盘控制，用识别状态触发停车和恢复通行，并将自主导航与现有 PX100 抓取、放置入口集成。系统分析的实测结果待补充。
 
@@ -28,22 +28,24 @@ PX100 当前主要入口为 [simple_pick.py](px100_control/simple_pick.py) 与 [
 | --- | --- |
 | [`yolo_detect/traffic_guard.py`](yolo_detect/traffic_guard.py) | ROS 2 识别节点、事件发布与状态逻辑自测 |
 | [`yolo_detect/yolo11n.pt`](yolo_detect/yolo11n.pt) | 停车标志检测使用的模型权重 |
-| [`yolo_detect/yolo11n_traffic_light.pt`](yolo_detect/yolo11n_traffic_light.pt) | 交通灯检测使用的 88 张图微调权重 |
+| [`yolo_detect/yolo11n_traffic_light.pt`](yolo_detect/yolo11n_traffic_light.pt) | 交通灯检测使用的 168 张图微调权重 |
 | [`yolo_detect/run_camera.sh`](yolo_detect/run_camera.sh) | 启停 RealSense D435i 彩色图像流 |
 | [`yolo_detect/run_guard.sh`](yolo_detect/run_guard.sh) | 配置 ROS 2 环境并启动识别节点 |
 
 ## YOLO11n 交通灯微调进展
 
-最新模型从 YOLO11n 预训练权重开始微调 60 轮，输入尺寸为 640，检测单一类别 `traffic_light`。全部 88 张图片都用于训练，其中 66 张含灯具，22 张是使用空标签的无灯负样本。发布第 60 轮的权重。此次训练未划分独立验证集或测试集。
+最新模型从 YOLO11n 预训练权重开始微调 60 轮，输入尺寸为 640，检测单一类别 `traffic_light`。全部 168 张图片都用于训练，其中 146 张含灯具，22 张是使用空标签的无灯负样本。发布第 60 轮的权重。此次训练未划分独立验证集或测试集。
 
-仓库中的 [检测演示视频](yolo-train/traffic_light_detection_conf050.mp4) 来自 75 张图训练的上一版模型。
+仓库中的 [检测演示视频](yolo-train/traffic_light_detection_conf050.mp4) 来自 75 张图训练的早期模型。
 
-[训练脚本](yolo-train/train_traffic_light_yolo11.py) · [88 张图 YOLO 数据集](yolo-train/traffic_light_yolo_export_88.zip) · [全量训练权重](yolo-train/yolo11n_traffic_light_all_train.pt)
+[训练脚本](yolo-train/train_traffic_light_yolo11.py) · [168 张图 YOLO 数据集](yolo-train/traffic_light_yolo_export_168.zip) · [全量训练权重](yolo-train/yolo11n_traffic_light_all_train.pt)
 
-在仓库根目录运行以下命令复现训练。
+数据集通过 Git LFS 存储。安装 Git LFS 后，在仓库根目录运行以下命令下载数据并训练。
+
+    git lfs pull --include="yolo-train/traffic_light_yolo_export_168.zip"
 
 ```bash
-python yolo-train/train_traffic_light_yolo11.py yolo-train/traffic_light_yolo_export_88.zip --weights yolo_detect/yolo11n.pt --all-train --epochs 60 --confidence 0.50
+python yolo-train/train_traffic_light_yolo11.py yolo-train/traffic_light_yolo_export_168.zip --weights yolo_detect/yolo11n.pt --all-train --epochs 60 --confidence 0.50
 ```
 
 ## 运行视觉识别
